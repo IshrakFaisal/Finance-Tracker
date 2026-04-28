@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Local Ledger icon">
+  <rect width="256" height="256" rx="48" fill="#18212f"/>
+  <path d="M64 76c0-11 9-20 20-20h88c11 0 20 9 20 20v104c0 11-9 20-20 20H84c-11 0-20-9-20-20V76Z" fill="#eef3f8"/>
+  <path d="M88 92h80M88 124h80M88 156h42" stroke="#18212f" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="168" cy="164" r="28" fill="#6a8f75"/>
+  <path d="M158 164h20M168 154v20" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
+</svg>
