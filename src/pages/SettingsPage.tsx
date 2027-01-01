@@ -3,7 +3,13 @@ import { useEffect, useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import { db, replaceAllData } from '../db';
 import { useDbQuery } from '../hooks/useDbQuery';
-import { createBackup, downloadTextFile, validateBackup } from '../lib/backup';
+import {
+  createBackup,
+  describeBackupErrors,
+  downloadTextFile,
+  removeOrphanedBudgets,
+  validateBackup
+} from '../lib/backup';
 import { transactionsToCsv } from '../lib/csv';
 import { settingsSchema } from '../lib/validation';
 
@@ -61,23 +67,41 @@ export function SettingsPage() {
   }
 
   async function importBackup(file: File) {
+    setError('');
+    setMessage('');
+
+    let parsedJson: unknown;
     try {
-      const content = await file.text();
-      const parsedJson = JSON.parse(content) as unknown;
-      const parsedBackup = validateBackup(parsedJson);
-
-      if (!parsedBackup.success) {
-        setError(parsedBackup.error.issues.map((issue) => issue.message).join(', '));
-        setMessage('');
-        return;
-      }
-
-      await replaceAllData(parsedBackup.data.data);
-      setError('');
-      setMessage('Backup imported locally.');
+      parsedJson = JSON.parse(await file.text());
     } catch {
       setError('Backup file must be valid JSON.');
-      setMessage('');
+      return;
+    }
+
+    const parsedBackup = validateBackup(parsedJson);
+    if (!parsedBackup.success) {
+      setError(describeBackupErrors(parsedBackup.error));
+      return;
+    }
+
+    const { data, removedCount } = removeOrphanedBudgets(parsedBackup.data.data);
+    const confirmed = confirm(
+      `Replace all current data with this backup?\n\n` +
+        `Now: ${accounts.length} accounts, ${transactions.length} transactions\n` +
+        `Backup: ${data.accounts.length} accounts, ${data.transactions.length} transactions\n\n` +
+        `This can't be undone. Export a backup first if you want to keep your current data.`
+    );
+    if (!confirmed) return;
+
+    try {
+      await replaceAllData(data);
+      setMessage(
+        removedCount
+          ? `Backup imported locally. Budgets skipped because their category no longer exists: ${removedCount}.`
+          : 'Backup imported locally.'
+      );
+    } catch {
+      setError("The backup couldn't be imported. Your current data wasn't changed.");
     }
   }
 
@@ -139,6 +163,7 @@ export function SettingsPage() {
                 accept="application/json,.json"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
+                  event.target.value = '';
                   if (file) void importBackup(file);
                 }}
               />

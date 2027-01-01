@@ -1,6 +1,7 @@
 import Papa from 'papaparse';
 import { isValid, parseISO } from 'date-fns';
 import type { Account, Category, Transaction } from '../types';
+import { categoryAllowsType } from './validation';
 
 export interface CsvValidationRow {
   rowNumber: number;
@@ -58,6 +59,9 @@ export function validateCsvRows(
     }
     if (!account) errors.push(`Account not found: ${accountName || '(blank)'}`);
     if (!category) errors.push(`Category not found: ${categoryName || '(blank)'}`);
+    if (category && transactionType && !categoryAllowsType(category.kind, transactionType)) {
+      errors.push(`Category ${category.name} can't be used for ${transactionType}`);
+    }
 
     let transaction: CsvValidationRow['transaction'];
     if (errors.length === 0 && account && category && transactionType) {

@@ -6,7 +6,12 @@ import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { db } from '../db';
 import { useDbQuery } from '../hooks/useDbQuery';
-import { calculateBudgetUsage } from '../lib/calculations';
+import {
+  calculateBudgetUsage,
+  filterByCurrency,
+  getPrimaryCurrency,
+  listCurrencies
+} from '../lib/calculations';
 import { formatCurrency, formatPercent } from '../lib/format';
 import { budgetSchema, type BudgetFormValues } from '../lib/validation';
 import type { Budget } from '../types';
@@ -26,7 +31,10 @@ export function BudgetsPage() {
   const [form, setForm] = useState<BudgetFormValues>(emptyForm);
   const [editing, setEditing] = useState<Budget | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const currency = accounts[0]?.currency ?? 'USD';
+  const { data: settings } = useDbQuery(() => db.settings.toArray(), []);
+  const currency = getPrimaryCurrency(accounts, settings[0]?.defaultCurrency);
+  const hasOtherCurrencies = listCurrencies(accounts).length > 1;
+  const budgetTransactions = filterByCurrency(accounts, transactions, currency).transactions;
   const categoryMap = new Map(categories.map((category) => [category.id, category]));
   const expenseCategories = categories.filter(
     (category) => category.kind === 'expense' || category.kind === 'both'
@@ -83,6 +91,11 @@ export function BudgetsPage() {
           <h2 className="text-base font-semibold text-slate-950">
             {editing ? 'Edit budget' : 'New monthly budget'}
           </h2>
+          {hasOtherCurrencies ? (
+            <p className="mt-1 text-xs text-slate-500">
+              Budgets are in {currency} and only count spending from {currency} accounts.
+            </p>
+          ) : null}
           <div className="mt-4 space-y-4">
             <Field label="Category" error={errors.categoryId}>
               <select
@@ -134,7 +147,7 @@ export function BudgetsPage() {
           {budgets.length ? (
             <div className="divide-y divide-slate-100">
               {budgets.map((budget) => {
-                const usage = calculateBudgetUsage(budget, transactions);
+                const usage = calculateBudgetUsage(budget, budgetTransactions);
                 const category = categoryMap.get(budget.categoryId);
                 const statusClass =
                   usage.percentageUsed >= 100

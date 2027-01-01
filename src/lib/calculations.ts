@@ -25,6 +25,31 @@ export function calculateTotalBalance(accounts: Account[], transactions: Transac
   );
 }
 
+export function listCurrencies(accounts: Account[]) {
+  return [...new Set(accounts.map((account) => account.currency))].sort();
+}
+
+/** The default currency if any account uses it, otherwise the first account's currency. */
+export function getPrimaryCurrency(accounts: Account[], defaultCurrency = 'USD') {
+  const usesDefault = accounts.some((account) => account.currency === defaultCurrency);
+  return usesDefault ? defaultCurrency : (accounts[0]?.currency ?? defaultCurrency);
+}
+
+/** Amounts in different currencies can't be added together, so totals must use one at a time. */
+export function filterByCurrency(
+  accounts: Account[],
+  transactions: Transaction[],
+  currency: string
+) {
+  const matchingAccounts = accounts.filter((account) => account.currency === currency);
+  const accountIds = new Set(matchingAccounts.map((account) => account.id));
+
+  return {
+    accounts: matchingAccounts,
+    transactions: transactions.filter((transaction) => accountIds.has(transaction.accountId))
+  };
+}
+
 export function getTransactionsForMonth(transactions: Transaction[], monthDate = new Date()) {
   const interval = {
     start: startOfMonth(monthDate),

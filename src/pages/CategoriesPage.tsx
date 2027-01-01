@@ -5,7 +5,11 @@ import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { db } from '../db';
 import { useDbQuery } from '../hooks/useDbQuery';
-import { categorySchema, type CategoryFormValues } from '../lib/validation';
+import {
+  categoryAllowsType,
+  categorySchema,
+  type CategoryFormValues
+} from '../lib/validation';
 import type { Category } from '../types';
 
 const emptyForm: CategoryFormValues = {
@@ -21,7 +25,10 @@ export function CategoriesPage() {
   const [editing, setEditing] = useState<Category | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const usedCategoryIds = new Set(transactions.map((transaction) => transaction.categoryId));
+  const { data: budgets } = useDbQuery(() => db.budgets.toArray(), []);
+  const usedCategoryIds = new Set(
+    [...transactions, ...budgets].map((item) => item.categoryId)
+  );
 
   const resetForm = () => {
     setForm(emptyForm);
@@ -33,6 +40,19 @@ export function CategoriesPage() {
     const parsed = categorySchema.safeParse(form);
     if (!parsed.success) {
       setErrors(Object.fromEntries(parsed.error.issues.map((issue) => [issue.path[0], issue.message])));
+      return;
+    }
+
+    const conflictsWithTransactions =
+      editing &&
+      editing.kind !== parsed.data.kind &&
+      transactions.some(
+        (transaction) =>
+          transaction.categoryId === editing.id &&
+          !categoryAllowsType(parsed.data.kind, transaction.type)
+      );
+    if (conflictsWithTransactions) {
+      setErrors({ kind: "Existing transactions in this category don't match that kind" });
       return;
     }
 
@@ -53,7 +73,9 @@ export function CategoriesPage() {
 
   async function remove(category: Category) {
     if (usedCategoryIds.has(category.id)) {
-      alert('This category is used by transactions. Reassign those transactions before deleting it.');
+      alert(
+        'This category is used by transactions or budgets. Reassign or delete those before deleting it.'
+      );
       return;
     }
     await db.categories.delete(category.id);
@@ -173,7 +195,11 @@ export function CategoriesPage() {
                           <button
                             className="btn btn-danger"
                             type="button"
-                            title="Delete category"
+                            title={
+                              usedCategoryIds.has(category.id)
+                                ? 'Used by transactions or budgets'
+                                : 'Delete category'
+                            }
                             disabled={usedCategoryIds.has(category.id)}
                             onClick={() => void remove(category)}
                           >

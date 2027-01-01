@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { useState } from 'react';
 import {
   Cell,
   Pie,
@@ -13,7 +14,10 @@ import { useDbQuery } from '../hooks/useDbQuery';
 import {
   calculateMonthlySummary,
   calculateSpendingByCategory,
-  calculateTotalBalance
+  calculateTotalBalance,
+  filterByCurrency,
+  getPrimaryCurrency,
+  listCurrencies
 } from '../lib/calculations';
 import { formatCurrency, formatPercent } from '../lib/format';
 
@@ -25,19 +29,42 @@ export function DashboardPage() {
   );
   const { data: categories } = useDbQuery(() => db.categories.toArray(), []);
   const { data: settings } = useDbQuery(() => db.settings.toArray(), []);
-  const currency = settings[0]?.defaultCurrency ?? accounts[0]?.currency ?? 'USD';
-  const summary = calculateMonthlySummary(transactions);
-  const spending = calculateSpendingByCategory(transactions, categories);
-  const totalBalance = calculateTotalBalance(accounts, transactions);
+  const [selectedCurrency, setSelectedCurrency] = useState('');
+  const currencies = listCurrencies(accounts);
+  const currency = currencies.includes(selectedCurrency)
+    ? selectedCurrency
+    : getPrimaryCurrency(accounts, settings[0]?.defaultCurrency);
+  const inCurrency = filterByCurrency(accounts, transactions, currency);
+  const summary = calculateMonthlySummary(inCurrency.transactions);
+  const spending = calculateSpendingByCategory(inCurrency.transactions, categories);
+  const totalBalance = calculateTotalBalance(inCurrency.accounts, inCurrency.transactions);
   const recentTransactions = transactions.slice(0, 6);
   const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
-  const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
+  const accountsById = new Map(accounts.map((account) => [account.id, account]));
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Dashboard"
         description={`Current month overview for ${format(new Date(), 'MMMM yyyy')}`}
+        action={
+          currencies.length > 1 ? (
+            <label className="block space-y-1">
+              <span className="label">Totals in</span>
+              <select
+                className="field"
+                value={currency}
+                onChange={(event) => setSelectedCurrency(event.target.value)}
+              >
+                {currencies.map((code) => (
+                  <option key={code} value={code}>
+                    {code} accounts
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null
+        }
       />
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -110,7 +137,7 @@ export function DashboardPage() {
                         {categoryNames.get(transaction.categoryId) ?? 'Unknown'}
                       </td>
                       <td className="table-cell">
-                        {accountNames.get(transaction.accountId) ?? 'Unknown'}
+                        {accountsById.get(transaction.accountId)?.name ?? 'Unknown'}
                       </td>
                       <td
                         className={[
@@ -119,7 +146,10 @@ export function DashboardPage() {
                         ].join(' ')}
                       >
                         {transaction.type === 'expense' ? '-' : '+'}
-                        {formatCurrency(transaction.amount, currency)}
+                        {formatCurrency(
+                          transaction.amount,
+                          accountsById.get(transaction.accountId)?.currency ?? currency
+                        )}
                       </td>
                     </tr>
                   ))}

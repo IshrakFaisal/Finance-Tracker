@@ -1,9 +1,14 @@
 export function formatCurrency(value: number, currency = 'USD') {
-  return new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency,
-    maximumFractionDigits: 2
-  }).format(value);
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 2
+    }).format(value);
+  } catch {
+    // Intl throws on malformed codes, which older versions of the app could save.
+    return `${currency} ${value.toFixed(2)}`;
+  }
 }
 
 export function formatPercent(value: number) {

@@ -7,7 +7,11 @@ import { PageHeader } from '../components/PageHeader';
 import { db } from '../db';
 import { useDbQuery } from '../hooks/useDbQuery';
 import { formatCurrency } from '../lib/format';
-import { transactionSchema, type TransactionFormValues } from '../lib/validation';
+import {
+  categoryAllowsType,
+  transactionSchema,
+  type TransactionFormValues
+} from '../lib/validation';
 import type { Transaction, TransactionType } from '../types';
 
 const emptyForm: TransactionFormValues = {
@@ -84,10 +88,22 @@ export function TransactionsPage() {
     setErrors({});
   };
 
+  function changeType(type: TransactionFormValues['type']) {
+    const category = categories.find((item) => item.id === form.categoryId);
+    const keepsCategory = category && categoryAllowsType(category.kind, type);
+    setForm({ ...form, type, categoryId: keepsCategory ? category.id : '' });
+  }
+
   async function submit() {
     const parsed = transactionSchema.safeParse(form);
     if (!parsed.success) {
       setErrors(Object.fromEntries(parsed.error.issues.map((issue) => [issue.path[0], issue.message])));
+      return;
+    }
+
+    const category = categories.find((item) => item.id === parsed.data.categoryId);
+    if (!category || !categoryAllowsType(category.kind, parsed.data.type)) {
+      setErrors({ categoryId: `Choose a category for ${parsed.data.type}` });
       return;
     }
 
@@ -140,7 +156,7 @@ export function TransactionsPage() {
                 className="field"
                 value={form.type}
                 onChange={(event) =>
-                  setForm({ ...form, type: event.target.value as TransactionFormValues['type'] })
+                  changeType(event.target.value as TransactionFormValues['type'])
                 }
               >
                 <option value="expense">Expense</option>
@@ -167,7 +183,7 @@ export function TransactionsPage() {
               >
                 <option value="">Select category</option>
                 {categories
-                  .filter((category) => category.kind === form.type || category.kind === 'both')
+                  .filter((category) => categoryAllowsType(category.kind, form.type))
                   .map((category) => (
                     <option key={category.id} value={category.id}>
                       {category.name}

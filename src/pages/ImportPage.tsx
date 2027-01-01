@@ -61,6 +61,8 @@ export function ImportPage() {
                 accept=".csv,text/csv"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
+                  // Without this, picking the same file again after fixing it does nothing.
+                  event.target.value = '';
                   if (file) void handleFile(file);
                 }}
               />
